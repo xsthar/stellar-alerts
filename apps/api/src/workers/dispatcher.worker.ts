@@ -37,6 +37,7 @@ import {
   type MaskingPolicy,
 } from "../modules/webhooks/payload-masker";
 import { EciesPayloadEncryptor, type EciesCurve } from "../utils/ecies";
+import { getDiagnosticProfiler } from "../lib/diagnostic-profiler";
 
 const log = createLogger({ module: "WebhookDispatcherWorker" });
 
@@ -118,6 +119,7 @@ export class DispatcherWorker {
   private laneManager: QueueLaneManager;
   private matrixDispatcher: MatrixDispatcher;
   private scaler: WorkerScaler | null = null;
+  private readonly diagnosticProfiler = getDiagnosticProfiler("dispatcher");
 
   constructor(
     circuitBreaker?: RedisCircuitBreaker,
@@ -567,6 +569,11 @@ export class DispatcherWorker {
    * minimum capacity for critical/high lanes.
    */
   public start(baseQueueName = "webhook-dispatch") {
+    // Continuous heap-growth profiling and leak snapshot capture (#1183).
+    if (process.env.DIAGNOSTIC_PROFILER_ENABLED !== "false") {
+      this.diagnosticProfiler.start();
+    }
+
     for (const lane of Object.keys(QUEUE_LANE_CONFIGS) as QueueLane[]) {
       const config = QUEUE_LANE_CONFIGS[lane];
       const queueName = this.laneManager.getQueueName(lane, baseQueueName);
@@ -598,6 +605,7 @@ export class DispatcherWorker {
     registerRedisCleanupTask(async () => {
       this.scaler?.stop();
       this.scaler = null;
+      this.diagnosticProfiler.stop();
       await Promise.all(
         Array.from(this.workers.values()).map((w) => w.close()),
       );

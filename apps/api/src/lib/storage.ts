@@ -30,6 +30,8 @@ export interface ArchiveStorage {
   /** Bucket name (or directory for the local provider) — recorded in the manifest. */
   readonly location: string;
   put(key: string, body: Buffer, options: { sha256Hex: string; contentType?: string }): Promise<void>;
+  /** Downloads the stored object for cold-tier query reads (#1184). */
+  get?(key: string): Promise<Buffer>;
   /** True only when the stored object has exactly the expected size and SHA-256. */
   verify(key: string, expected: ArchiveObjectExpectation): Promise<boolean>;
 }
@@ -73,6 +75,10 @@ export class LocalArchiveStorage implements ArchiveStorage {
       await fs.rm(tmpPath, { force: true });
       throw err;
     }
+  }
+
+  async get(key: string): Promise<Buffer> {
+    return fs.readFile(this.resolve(key));
   }
 
   async verify(key: string, expected: ArchiveObjectExpectation): Promise<boolean> {
@@ -148,6 +154,17 @@ export class S3ArchiveStorage implements ArchiveStorage {
         ...(this.supportsServerChecksum ? { ChecksumSHA256: sha256Base64(options.sha256Hex) } : {}),
       }),
     );
+  }
+
+  async get(key: string): Promise<Buffer> {
+    assertSafeArchiveKey(key);
+    const { client, sdk } = await this.getClient();
+    const object = await client.send(
+      new sdk.GetObjectCommand({ Bucket: this.options.bucket, Key: key }),
+    );
+    const bytes = await object.Body?.transformToByteArray();
+    if (!bytes) throw new Error(`Archive object ${key} has no body`);
+    return Buffer.from(bytes);
   }
 
   async verify(key: string, expected: ArchiveObjectExpectation): Promise<boolean> {

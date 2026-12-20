@@ -57,6 +57,7 @@ describe('PaymentsController', () => {
           dateTo: new Date('2026-01-31T00:00:00.000Z'),
           sortBy: 'amount',
           sortOrder: 'asc',
+          includeArchived: true,
         },
       );
       expect(mockReply.send).toHaveBeenCalledWith({ success: true, payments: [], pagination: expect.any(Object) });

@@ -51,6 +51,7 @@ import { footprintContentionRoutes } from "./modules/soroban/footprint-contentio
 import { protocolStatusRoutes } from "./modules/stellar/protocol-status.routes";
 import { preflightRoutes } from "./modules/soroban/preflight-sim.routes";
 import { workspaceRoutes } from "./modules/workspaces/workspace.routes";
+import { diagnosticsRoutes } from "./modules/metrics/diagnostics.routes";
 import { settlementRoutes } from "./modules/merchant/settlement.routes";
 import { AdaptiveLoadShedder, loadShedderMiddleware } from "./middleware/load-shedder.middleware";
 
@@ -251,6 +252,7 @@ export const buildApp = async () => {
 
   app.register(authRoutes);
   app.register(workspaceRoutes);
+  app.register(diagnosticsRoutes);
   app.register(settlementRoutes);
   app.register(walletsRoutes);
   app.register(paymentsRoutes);

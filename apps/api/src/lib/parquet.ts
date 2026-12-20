@@ -21,8 +21,17 @@ export interface ParquetColumn {
 export type ParquetEncoder = (columns: ParquetColumn[], metadata?: Record<string, string>) => Promise<Buffer>;
 
 /** Encodes columns into a Snappy-compressed Parquet file. */
+async function loadWriter(): Promise<typeof import('hyparquet-writer')> {
+  try {
+    // Works on Node >=22.12 / test transforms; Node 20 falls back to native import.
+    return await import('hyparquet-writer');
+  } catch {
+    return nativeImport('hyparquet-writer');
+  }
+}
+
 export const encodeParquet: ParquetEncoder = async (columns, metadata = {}) => {
-  const { parquetWriteBuffer } = await nativeImport('hyparquet-writer');
+  const { parquetWriteBuffer } = await loadWriter();
   const buffer = parquetWriteBuffer({
     columnData: columns.map((column) => ({ name: column.name, type: column.type, data: column.data as any })),
     codec: 'SNAPPY',

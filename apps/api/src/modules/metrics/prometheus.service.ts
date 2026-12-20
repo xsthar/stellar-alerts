@@ -220,6 +220,27 @@ export class PrometheusMetricsService {
     'Total number of on-chain oracle health checks by oracle provider, asset, and status',
   );
 
+  // ── Disaster Recovery health gauges (#1182) ───────────────────────────────
+  private drRpoLagGauge = new Gauge(
+    'stellar_alerts_dr_rpo_lag_seconds',
+    'Disaster recovery replication RPO lag in seconds, grouped by region',
+  );
+
+  private drLedgerLagGauge = new Gauge(
+    'stellar_alerts_dr_ledger_lag_ledgers',
+    'Disaster recovery replication lag in ledgers (primary vs standby)',
+  );
+
+  private drFencingEpochGauge = new Gauge(
+    'stellar_alerts_dr_fencing_epoch',
+    'Current monotonic DR leadership fencing epoch',
+  );
+
+  private drRegionLeadershipGauge = new Gauge(
+    'stellar_alerts_dr_region_leader',
+    '1 for the region currently holding DR leadership, 0 for standby regions',
+  );
+
   /**
    * Record ingestion lag (seconds from on-chain ledger to local processing).
    */
@@ -298,6 +319,32 @@ export class PrometheusMetricsService {
     this.oracleChecksCounter.increment(`provider="${provider}",asset="${asset}",status="${status}"`);
   }
 
+  /** Update DR replication RPO lag in seconds for a region (e.g. 'standby'). */
+  setDrRpoLagSeconds(region: string, seconds: number): void {
+    if (!Number.isFinite(seconds)) return;
+    this.drRpoLagGauge.set(`region="${region}"`, Math.max(0, seconds));
+  }
+
+  /** Update DR replication lag in ledgers for a region. */
+  setDrLedgerLag(region: string, ledgers: number): void {
+    if (!Number.isFinite(ledgers)) return;
+    this.drLedgerLagGauge.set(`region="${region}"`, Math.max(0, ledgers));
+  }
+
+  /** Update the current monotonic fencing epoch. */
+  setDrFencingEpoch(epoch: number): void {
+    if (!Number.isFinite(epoch)) return;
+    this.drFencingEpochGauge.set('', epoch);
+  }
+
+  /** Mark a region as leader (1) and every other tracked region as standby (0). */
+  setDrRegionLeadership(activeRegion: string, regions: string[] = ['primary', 'secondary']): void {
+    const all = new Set([...regions, activeRegion]);
+    for (const region of all) {
+      this.drRegionLeadershipGauge.set(`region="${region}"`, region === activeRegion ? 1 : 0);
+    }
+  }
+
   /**
    * Render all metrics in Prometheus text exposition format.
    */
@@ -325,6 +372,14 @@ export class PrometheusMetricsService {
       '',
       this.oracleChecksCounter.render().join('\n'),
       '',
+      this.drRpoLagGauge.render().join('\n'),
+      '',
+      this.drLedgerLagGauge.render().join('\n'),
+      '',
+      this.drFencingEpochGauge.render().join('\n'),
+      '',
+      this.drRegionLeadershipGauge.render().join('\n'),
+      '',
     ].join('\n');
   }
 
@@ -343,6 +398,10 @@ export class PrometheusMetricsService {
     this.oracleStalenessHistogram.reset();
     this.oracleDivergenceGauge.reset();
     this.oracleChecksCounter.reset();
+    this.drRpoLagGauge.reset();
+    this.drLedgerLagGauge.reset();
+    this.drFencingEpochGauge.reset();
+    this.drRegionLeadershipGauge.reset();
   }
 }
 

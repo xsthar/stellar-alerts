@@ -30,6 +30,7 @@ import {
 import { amlRiskScorer } from '../modules/security/aml-risk.service';
 import { threatIntelService } from '../modules/secops/threat-intel.service';
 import { WorkerLifecycleManager } from '../lib/worker-lifecycle';
+import { getDiagnosticProfiler } from '../lib/diagnostic-profiler';
 import { startTelemetry, shutdownTelemetry } from '../lib/telemetry';
 import { startWorkerMetricsServer, stopWorkerMetricsServer } from '../lib/worker-metrics-server';
 import { trace, SpanStatusCode, TraceFlags } from '@opentelemetry/api';
@@ -1344,6 +1345,15 @@ export async function runWatcher() {
   watcherLifecycle.registerCleanup('metricsServer', async () => {
     await stopWorkerMetricsServer();
   });
+
+  // Continuous heap-growth profiling and leak snapshot capture (#1183).
+  if (process.env.DIAGNOSTIC_PROFILER_ENABLED !== 'false') {
+    const diagnosticProfiler = getDiagnosticProfiler('watcher');
+    diagnosticProfiler.start();
+    watcherLifecycle.registerCleanup('diagnosticProfiler', () => {
+      diagnosticProfiler.stop();
+    });
+  }
 
   startMemoryMonitor();
 

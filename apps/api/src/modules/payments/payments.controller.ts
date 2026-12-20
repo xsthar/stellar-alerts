@@ -23,6 +23,14 @@ const getPaymentsSchema = z
     dateTo: z.coerce.date().optional(),
     sortBy: z.enum(['receivedAt', 'amount', 'asset']).optional().default('receivedAt'),
     sortOrder: z.enum(['asc', 'desc']).optional().default('desc'),
+    // #1184: federate date-range queries across hot PostgreSQL and cold Parquet.
+    includeArchived: z
+      .union([z.boolean(), z.enum(['true', 'false'])])
+      .transform((value) => value === true || value === 'true')
+      .optional()
+      .default(true),
+    // #1184: optional tenant workspace scope pushed down to both tiers.
+    workspaceId: z.string().min(1).optional(),
   })
   .refine((data) => !data.dateFrom || !data.dateTo || data.dateFrom <= data.dateTo, {
     message: 'dateFrom must be before or equal to dateTo',
@@ -71,6 +79,8 @@ export class PaymentsController {
           sortBy: parsed.data.sortBy,
           sortOrder: parsed.data.sortOrder,
           cursor: parsed.data.cursor,
+          includeArchived: parsed.data.includeArchived,
+          ...(parsed.data.workspaceId ? { workspaceId: parsed.data.workspaceId } : {}),
         },
       );
       const quarantinedMap = await addressPoisoningDetector.getQuarantinedTransactions(
@@ -84,7 +94,12 @@ export class PaymentsController {
           ...(securityWarning ? { isQuarantined: true, securityWarning } : {}),
         };
       });
-      return reply.send({ success: true, payments, pagination: result.pagination });
+      return reply.send({
+        success: true,
+        payments,
+        pagination: result.pagination,
+        ...((result as { meta?: unknown }).meta ? { meta: (result as { meta?: unknown }).meta } : {}),
+      });
     } catch (err) {
       if (err instanceof CursorError) {
         return reply.status(400).send({ error: 'Invalid cursor', message: err.message });
